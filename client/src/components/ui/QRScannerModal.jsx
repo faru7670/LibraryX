@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { X, QrCode } from 'lucide-react';
 
 export default function QRScannerModal({ isOpen, onClose, onScan }) {
+    const onScanRef = useRef(onScan);
+    onScanRef.current = onScan;
+
     useEffect(() => {
         if (!isOpen) return;
 
@@ -20,13 +23,13 @@ export default function QRScannerModal({ isOpen, onClose, onScan }) {
             (result) => {
                 // When we get a successful scan, clear scanner and call callback
                 scanner.clear().then(() => {
-                    onScan(result);
+                    onScanRef.current?.(result);
                 }).catch(err => {
                     console.error("Failed to clear scanner:", err);
-                    onScan(result);
+                    onScanRef.current?.(result);
                 });
             },
-            (error) => {
+            () => {
                 // Ignore standard scan failures as it scans continuously
             }
         );
@@ -39,7 +42,7 @@ export default function QRScannerModal({ isOpen, onClose, onScan }) {
                 console.error("Cleanup error:", e);
             }
         };
-    }, [isOpen, onScan]);
+    }, [isOpen]);
 
     if (!isOpen) return null;
 

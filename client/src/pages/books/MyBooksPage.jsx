@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { BookCopy, Clock, AlertTriangle, CheckCircle, Loader2, BookOpen, AlertOctagon, Ban } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { getStudentActiveIssues } from '../../services/issueService';
 import { getIssues } from '../../services/issueService';
 
 export default function MyBooksPage() {

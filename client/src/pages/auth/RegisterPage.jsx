@@ -113,12 +113,12 @@ export default function RegisterPage() {
                                 {!hasFaceScanned ? (
                                     <>
                                         {!isScanningFace ? (
-                                            <button type="button" onClick={() => setIsScanningFace(true)} className="w-full py-2.5 rounded-xl border-2 border-dashed border-violet-500/30text-violet-500 font-medium hover:bg-violet-500/10 transition-colors flex items-center justify-center gap-2">
+                                            <button type="button" onClick={() => setIsScanningFace(true)} className="w-full py-2.5 rounded-xl border-2 border-dashed border-violet-500/30 text-violet-500 font-medium hover:bg-violet-500/10 transition-colors flex items-center justify-center gap-2">
                                                 <User className="w-5 h-5" /> Start Face Scan
                                             </button>
                                         ) : (
                                             <div className="space-y-3">
-                                                <FaceScanner isScanning={true} onFaceDetected={(descriptor) => {
+                                                <FaceScanner isScanning={true} requiredFrames={4} onFaceDetected={(descriptor) => {
                                                     setFaceDescriptor(descriptor);
                                                     setHasFaceScanned(true);
                                                     setIsScanningFace(false);

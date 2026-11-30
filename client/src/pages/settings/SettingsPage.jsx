@@ -4,8 +4,10 @@ import { useTheme } from '../../context/ThemeContext';
 import { getGravatarUrl } from '../../utils/gravatar';
 import { getAppSettings, saveAppSettings } from '../../services/settingsService';
 import { sendTestEmail } from '../../services/emailService';
+import { getEnvSupabaseConfig } from '../../supabase';
+import { testSupabaseConnection, syncAllFirebaseToSupabase } from '../../services/supabaseSyncService';
 import FaceScanner from '../../components/scanner/FaceScanner';
-import { User, Moon, Sun, Save, CheckCircle, Loader2, Calendar, Send, Sparkles, Zap, Palette, Camera, ImagePlus, X, ShieldAlert } from 'lucide-react';
+import { User, Moon, Sun, Save, CheckCircle, Loader2, Calendar, Send, Sparkles, Zap, Palette, Camera, ImagePlus, X, ShieldAlert, Database, RefreshCw } from 'lucide-react';
 
 // Compress profile image
 function compressImage(file, maxWidth = 200, quality = 0.8) {
@@ -39,6 +41,9 @@ export default function SettingsPage() {
     const [savedLib, setSavedLib] = useState(false);
     const [testingEmail, setTestingEmail] = useState(false);
     const [emailTestResult, setEmailTestResult] = useState(null);
+    const [testingSupabase, setTestingSupabase] = useState(false);
+    const [syncingSupabase, setSyncingSupabase] = useState(false);
+    const [supabaseStatus, setSupabaseStatus] = useState(null);
     const [profileImage, setProfileImage] = useState(user?.profileImage || null);
     const [faceDescriptor, setFaceDescriptor] = useState(user?.faceDescriptor || null);
     const [isScanningFace, setIsScanningFace] = useState(false);
@@ -53,11 +58,20 @@ export default function SettingsPage() {
         emailjsServiceId: '',
         emailjsTemplateId: '',
         emailjsPublicKey: '',
+        supabaseUrl: getEnvSupabaseConfig().url,
+        supabaseAnonKey: getEnvSupabaseConfig().anonKey,
     });
 
     useEffect(() => {
         if (isAdmin) {
-            getAppSettings().then(setAppSettings).catch(console.error);
+            getAppSettings().then((loaded) => {
+                const envCfg = getEnvSupabaseConfig();
+                setAppSettings({
+                    ...loaded,
+                    supabaseUrl: loaded.supabaseUrl || envCfg.url || '',
+                    supabaseAnonKey: loaded.supabaseAnonKey || envCfg.anonKey || '',
+                });
+            }).catch(console.error);
         }
     }, [isAdmin]);
 
@@ -190,7 +204,7 @@ export default function SettingsPage() {
                             </div>
                         ) : (
                             <div className="space-y-3">
-                                <FaceScanner isScanning={true} onFaceDetected={(descriptor) => {
+                                <FaceScanner isScanning={true} requiredFrames={4} onFaceDetected={(descriptor) => {
                                     setFaceDescriptor(descriptor);
                                     setIsScanningFace(false);
                                 }} />
@@ -336,6 +350,88 @@ export default function SettingsPage() {
                                 </p>
                             )}
                         </div>
+                    </div>
+
+                    {/* Supabase Sync & Backup */}
+                    <div className="glass-card p-6">
+                        <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2 flex items-center gap-2">
+                            <Database className="w-5 h-5 text-emerald-500" /> Supabase Database Sync (Zero Data Loss)
+                        </h3>
+                        <p className="text-xs text-gray-400 mb-4">
+                            Mirror all Firebase Firestore data (users, books, issues, reservations, logs) into Supabase PostgreSQL. Run <code className="text-emerald-400">supabase/schema.sql</code> in your Supabase SQL Editor first.
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                            <div>
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Supabase Project URL</label>
+                                <input
+                                    type="text"
+                                    value={appSettings.supabaseUrl || ''}
+                                    onChange={e => setAppSettings(p => ({ ...p, supabaseUrl: e.target.value }))}
+                                    className="input-glass w-full text-xs"
+                                    placeholder="https://xxxxx.supabase.co"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Supabase Anon / Publishable Key</label>
+                                <input
+                                    type="password"
+                                    value={appSettings.supabaseAnonKey || ''}
+                                    onChange={e => setAppSettings(p => ({ ...p, supabaseAnonKey: e.target.value }))}
+                                    className="input-glass w-full text-xs"
+                                    placeholder="eyJhbGciOi..."
+                                />
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <button
+                                onClick={async () => {
+                                    setTestingSupabase(true);
+                                    setSupabaseStatus(null);
+                                    try {
+                                        await testSupabaseConnection(appSettings.supabaseUrl, appSettings.supabaseAnonKey);
+                                        setSupabaseStatus({ type: 'success', text: '✅ Connected to Supabase successfully!' });
+                                    } catch (err) {
+                                        setSupabaseStatus({ type: 'error', text: `❌ ${err.message}` });
+                                    }
+                                    setTestingSupabase(false);
+                                }}
+                                disabled={testingSupabase || syncingSupabase}
+                                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 text-sm font-medium transition-colors disabled:opacity-50"
+                            >
+                                {testingSupabase ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+                                Test Connection
+                            </button>
+                            <button
+                                onClick={async () => {
+                                    setSyncingSupabase(true);
+                                    setSupabaseStatus({ type: 'info', text: 'Starting Firebase → Supabase sync...' });
+                                    try {
+                                        const summary = await syncAllFirebaseToSupabase(
+                                            appSettings.supabaseUrl,
+                                            appSettings.supabaseAnonKey,
+                                            (msg) => setSupabaseStatus({ type: 'info', text: msg })
+                                        );
+                                        setSupabaseStatus({
+                                            type: 'success',
+                                            text: `✅ Synced: ${summary.users} users, ${summary.books} books, ${summary.issuedBooks} issues, ${summary.reservations} reservations.`
+                                        });
+                                    } catch (err) {
+                                        setSupabaseStatus({ type: 'error', text: `❌ ${err.message}` });
+                                    }
+                                    setSyncingSupabase(false);
+                                }}
+                                disabled={syncingSupabase || testingSupabase}
+                                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-500/10 text-violet-400 hover:bg-violet-500/20 border border-violet-500/20 text-sm font-medium transition-colors disabled:opacity-50"
+                            >
+                                {syncingSupabase ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                                Sync Firebase → Supabase
+                            </button>
+                        </div>
+                        {supabaseStatus && (
+                            <p className={`text-sm mt-3 ${supabaseStatus.type === 'success' ? 'text-emerald-400' : supabaseStatus.type === 'error' ? 'text-red-400' : 'text-cyan-400'}`}>
+                                {supabaseStatus.text}
+                            </p>
+                        )}
                     </div>
 
                     <button onClick={handleSaveLibSettings} disabled={savingLib} className="btn-primary flex items-center gap-2">

@@ -4,13 +4,16 @@ import { Clock, BookCopy, RotateCcw, BookMarked, DollarSign, ShieldCheck, Loader
 import { getActivityLogs } from '../../services/activityService';
 import { useAuth } from '../../context/AuthContext';
 
-const actionIcons = { book_issued: BookCopy, book_returned: RotateCcw, reservation_placed: BookMarked, fine_collected: DollarSign, book_added: BookCopy, seed_data: ShieldCheck, reservation_cancelled: BookMarked, book_updated: BookCopy, book_deleted: BookCopy };
+const actionIcons = { book_issued: BookCopy, book_returned: RotateCcw, reservation_placed: BookMarked, fine_collected: DollarSign, fine_paid: DollarSign, book_lost: ShieldCheck, book_added: BookCopy, stock_added: BookCopy, seed_data: ShieldCheck, reservation_cancelled: BookMarked, book_updated: BookCopy, book_deleted: BookCopy };
 const actionColors = {
     book_issued: 'text-blue-500 bg-blue-50 dark:bg-blue-900/20',
     book_returned: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-900/20',
     reservation_placed: 'text-purple-500 bg-purple-50 dark:bg-purple-900/20',
     fine_collected: 'text-amber-500 bg-amber-50 dark:bg-amber-900/20',
+    fine_paid: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-900/20',
+    book_lost: 'text-red-500 bg-red-50 dark:bg-red-900/20',
     book_added: 'text-cyan-500 bg-cyan-50 dark:bg-cyan-900/20',
+    stock_added: 'text-cyan-500 bg-cyan-50 dark:bg-cyan-900/20',
     seed_data: 'text-green-500 bg-green-50 dark:bg-green-900/20',
 };
 
@@ -62,7 +65,7 @@ export default function ActivityPage() {
                 <div className="absolute left-5 top-0 bottom-0 w-px bg-gray-200 dark:bg-gray-700/50" />
                 <div className="space-y-4">
                     {logs
-                        .filter(log => filter === 'fines' ? (log.details.includes('Fine: ₹') || log.details.includes('Penalty: ₹')) : true)
+                        .filter(log => filter === 'fines' ? (log.action === 'fine_paid' || log.action === 'book_lost' || log.details?.includes('Fine: ₹') || log.details?.includes('Penalty: ₹') || log.details?.toLowerCase().includes('fine')) : true)
                         .map((log) => {
                             const Icon = actionIcons[log.action] || ShieldCheck;
                             const colorClass = actionColors[log.action] || 'text-gray-500 bg-gray-50 dark:bg-gray-900/20';

@@ -1,5 +1,5 @@
 // Service for Admins to create Staff accounts without being logged out
-import { initializeApp } from 'firebase/app';
+import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -46,5 +46,9 @@ export async function createStaffAccount(email, password, name, role, department
         else if (error.code === 'auth/weak-password') errorMessage = "Password must be at least 6 characters.";
 
         return { success: false, error: errorMessage };
+    } finally {
+        try {
+            await deleteApp(adminApp);
+        } catch { }
     }
 }

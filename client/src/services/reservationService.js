@@ -6,6 +6,7 @@ import {
 } from 'firebase/firestore';
 import { logActivity } from './activityService';
 import { createNotification } from './notificationService';
+import { sendNotificationEmail } from './emailService';
 
 const RES_COL = 'reservations';
 
@@ -29,7 +30,7 @@ export async function reserveBook(bookId, bookTitle, user) {
         bookId,
         bookTitle,
         userId: user.uid,
-        userName: user.displayName || user.email,
+        userName: user.name || user.displayName || user.email,
         reservedAt: new Date().toISOString(),
         position,
         status: 'waiting',
@@ -42,7 +43,16 @@ export async function reserveBook(bookId, bookTitle, user) {
         `You are #${position} in queue for "${bookTitle}".`
     );
 
-    await logActivity(user.uid, user.displayName || user.email, 'reservation_placed', `Reserved "${bookTitle}" (position #${position})`);
+    if (user.email) {
+        sendNotificationEmail(
+            user.email,
+            user.name || user.displayName || user.email,
+            `🔖 Book Reserved: ${bookTitle}`,
+            `Hello ${user.name || user.displayName || 'Reader'},\n\nYour reservation for "${bookTitle}" is confirmed.\n\nQueue Position: #${position}\n\nWe will notify you when a copy becomes available.\n\n— LibraryX`
+        );
+    }
+
+    await logActivity(user.uid, user.name || user.displayName || user.email, 'reservation_placed', `Reserved "${bookTitle}" (position #${position})`);
 
     return { id: resDoc.id, position };
 }
@@ -52,7 +62,7 @@ export async function getReservations(userRole, userId) {
     const ref = collection(db, RES_COL);
     let q;
 
-    if (userRole === 'student') {
+    if (userRole === 'student' || userRole === 'faculty') {
         q = query(ref, where('userId', '==', userId));
     } else {
         q = query(ref, orderBy('createdAt', 'desc'));
@@ -68,7 +78,7 @@ export async function getReservations(userRole, userId) {
         };
     });
 
-    if (userRole === 'student') {
+    if (userRole === 'student' || userRole === 'faculty') {
         reservations.sort((a, b) => {
             const dateA = new Date(a.createdAt || 0);
             const dateB = new Date(b.createdAt || 0);
@@ -82,5 +92,5 @@ export async function getReservations(userRole, userId) {
 // Cancel a reservation
 export async function cancelReservation(resId, user) {
     await updateDoc(doc(db, RES_COL, resId), { status: 'cancelled' });
-    await logActivity(user.uid, user.displayName || user.email, 'reservation_cancelled', `Cancelled reservation ${resId}`);
+    await logActivity(user.uid, user.name || user.displayName || user.email, 'reservation_cancelled', `Cancelled reservation ${resId}`);
 }

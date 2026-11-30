@@ -174,11 +174,12 @@ export default function IssuesPage() {
             setProcessing('rapidreturn');
             try {
                 // Find an active issue that matches the scanned book ID and specific copy (if provided)
+                const isActive = (i) => i.status === 'issued' || i.status === 'overdue';
                 let activeIssue;
                 if (parsedCopyId) {
-                    activeIssue = issues.find(i => i.bookId === parsedBookId && i.copyId === parsedCopyId && i.status === 'issued');
+                    activeIssue = issues.find(i => i.bookId === parsedBookId && i.copyId === parsedCopyId && isActive(i));
                 } else {
-                    activeIssue = issues.find(i => i.bookId === parsedBookId && i.status === 'issued');
+                    activeIssue = issues.find(i => i.bookId === parsedBookId && isActive(i));
                 }
 
                 if (!activeIssue) {
@@ -212,7 +213,7 @@ export default function IssuesPage() {
         // 2. Issuing a book (Face Scan)
         if (faceScannerMode === 'issue') {
             setIssueForm(p => ({ ...p, userId: scannedUid }));
-            setMessage({ type: 'success', text: `Verified User: ${match.user.name}` });
+            setMessage({ type: 'success', text: `Verified User: ${match.user.name} (${match.confidence}% match)` });
             setTimeout(() => setMessage(null), 3000);
             return;
         }
@@ -381,7 +382,7 @@ export default function IssuesPage() {
                                 <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3">Due Date</th>
                                 <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3">Fine</th>
                                 <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3">Status</th>
-                                {(tab === 'active' || canManage) && <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3">Action</th>}
+                                    {(tab === 'active' ? canManage : canManage) && <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3">Action</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -410,14 +411,12 @@ export default function IssuesPage() {
                                             {issue.status === 'lost' ? '🚫 LOST' : issue.status}
                                         </span>
                                     </td>
-                                    {tab === 'active' && (
+                                    {tab === 'active' && canManage && (
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-2">
-                                                {canManage && (
-                                                    <button onClick={() => confirmActionWithScanner('return', issue.id)} disabled={processing === issue.id} className="text-xs btn-secondary py-1.5 px-3 flex items-center gap-1 disabled:opacity-50">
-                                                        {processing === issue.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />} Return via Face Auth
-                                                    </button>
-                                                )}
+                                                <button onClick={() => confirmActionWithScanner('return', issue.id)} disabled={processing === issue.id} className="text-xs btn-secondary py-1.5 px-3 flex items-center gap-1 disabled:opacity-50">
+                                                    {processing === issue.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />} Return via Face Auth
+                                                </button>
                                                 <button onClick={() => confirmActionWithScanner('lost', issue.id)} disabled={processing === issue.id} className="text-xs py-1.5 px-3 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 border border-red-500/20 flex items-center gap-1 disabled:opacity-50 transition-colors">
                                                     {processing === issue.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3 text-red-500" />} Mark Lost (Face Auth)
                                                 </button>
@@ -461,7 +460,7 @@ export default function IssuesPage() {
                                         <QrCode className="w-4 h-4" /> Scan Book QR
                                     </button>
                                 </div>
-                                <select value={issueForm.bookId} onChange={(e) => setIssueForm(p => ({ ...p, bookId: e.target.value }))} className="input-glass w-full">
+                                <select value={issueForm.bookId} onChange={(e) => setIssueForm(p => ({ ...p, bookId: e.target.value, copyId: '' }))} className="input-glass w-full">
                                     <option value="">Or select manually...</option>
                                     {books.filter(b => b.availableCopies > 0 || issueForm.bookId === b.id).map(b => (
                                         <option key={b.id} value={b.id}>
@@ -487,7 +486,7 @@ export default function IssuesPage() {
                                         onClick={() => confirmActionWithScanner('issue')}
                                         className="w-full py-3 rounded-xl border-2 border-dashed border-violet-300 dark:border-violet-700 hover:bg-violet-50 dark:hover:bg-violet-900/10 text-violet-600 dark:text-violet-400 font-medium flex items-center justify-center gap-2 transition-colors"
                                     >
-                                        <Camera className="w-5 h-5" /> Verify Student Identity via Face Scan
+                                        <Camera className="w-5 h-5" /> Verify User Identity via Face Scan
                                     </button>
                                 )}
                             </div>

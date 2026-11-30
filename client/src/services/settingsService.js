@@ -11,6 +11,8 @@ const DEFAULT_SETTINGS = {
     emailjsServiceId: '',
     emailjsTemplateId: '',
     emailjsPublicKey: '',
+    supabaseUrl: '',
+    supabaseAnonKey: '',
 };
 
 // Get app settings (with defaults)

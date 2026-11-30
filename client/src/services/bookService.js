@@ -63,7 +63,7 @@ export async function addBook(bookData, user) {
         createdAt: serverTimestamp(),
     });
 
-    await logActivity(user.uid, user.displayName || user.email, 'book_added', `Added "${bookData.title}"`);
+    await logActivity(user.uid, user.name || user.displayName || user.email, 'book_added', `Added "${bookData.title}"`);
     return { id: docRef.id, ...bookData, prefix, copies };
 }
 
@@ -103,7 +103,7 @@ export async function addStock(bookId, amount, user) {
     });
 
     if (user) {
-        await logActivity(user.uid, user.displayName || user.email, 'stock_added', `Added ${addedAmount} copies to "${book.title}"`);
+        await logActivity(user.uid, user.name || user.displayName || user.email, 'stock_added', `Added ${addedAmount} copies to "${book.title}"`);
     }
 
     return newCopies;
@@ -111,9 +111,25 @@ export async function addStock(bookId, amount, user) {
 
 // Update a book
 export async function updateBook(bookId, updates, user) {
-    await updateDoc(doc(db, BOOKS_COL, bookId), updates);
+    const bookRef = doc(db, BOOKS_COL, bookId);
+    const nextUpdates = { ...updates };
+
+    if (nextUpdates.totalCopies !== undefined) {
+        const snap = await getDoc(bookRef);
+        if (snap.exists()) {
+            const current = snap.data();
+            const parsedTotal = parseInt(nextUpdates.totalCopies, 10);
+            if (!isNaN(parsedTotal) && parsedTotal >= 1) {
+                const diff = parsedTotal - (current.totalCopies || 0);
+                nextUpdates.totalCopies = parsedTotal;
+                nextUpdates.availableCopies = Math.max(0, (current.availableCopies || 0) + diff);
+            }
+        }
+    }
+
+    await updateDoc(bookRef, nextUpdates);
     if (user) {
-        await logActivity(user.uid, user.displayName || user.email, 'book_updated', `Updated book ID: ${bookId}`);
+        await logActivity(user.uid, user.name || user.displayName || user.email, 'book_updated', `Updated book ID: ${bookId}`);
     }
 }
 
@@ -122,7 +138,7 @@ export async function deleteBook(bookId, user) {
     const book = await getBook(bookId);
     await deleteDoc(doc(db, BOOKS_COL, bookId));
     if (user && book) {
-        await logActivity(user.uid, user.displayName || user.email, 'book_deleted', `Deleted "${book.title}"`);
+        await logActivity(user.uid, user.name || user.displayName || user.email, 'book_deleted', `Deleted "${book.title}"`);
     }
 }
 
@@ -154,6 +170,6 @@ export async function seedBooks(user) {
         });
     }
 
-    await logActivity(user.uid, user.displayName || user.email, 'seed_data', 'Seeded 12 sample books');
+    await logActivity(user.uid, user.name || user.displayName || user.email, 'seed_data', 'Seeded 12 sample books');
     return { seeded: true, message: `Seeded ${sampleBooks.length} books` };
 }

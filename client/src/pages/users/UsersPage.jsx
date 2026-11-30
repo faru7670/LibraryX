@@ -12,6 +12,7 @@ export default function UsersPage() {
     const [users, setUsers] = useState([]);
     const [issues, setIssues] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [fetchError, setFetchError] = useState('');
 
     // Add Staff Modal State
     const [isAddStaffOpen, setIsAddStaffOpen] = useState(false);
@@ -22,6 +23,7 @@ export default function UsersPage() {
 
     const fetchData = async () => {
         setLoading(true);
+        setFetchError('');
         try {
             const [usersSnap, issuesData] = await Promise.all([
                 getDocs(collection(db, 'users')),
@@ -30,6 +32,8 @@ export default function UsersPage() {
             setUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() })));
             setIssues(issuesData);
         } catch (err) {
+            console.error('Failed to load users:', err);
+            setFetchError(err.message || 'Failed to load users from Firestore.');
         }
         setLoading(false);
     };
@@ -86,6 +90,12 @@ export default function UsersPage() {
                 <h1 className="text-2xl md:text-3xl font-bold font-display text-gray-900 dark:text-white">User Management 👥</h1>
                 <p className="text-gray-500 dark:text-gray-400 mt-1">{users.length} registered users</p>
             </div>
+
+            {fetchError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+                    ⚠️ {fetchError}
+                </div>
+            )}
 
             {/* Staff */}
             <div className="glass-card p-6">

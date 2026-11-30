@@ -98,7 +98,7 @@ export async function issueBook({ bookId, copyId, bookTitle, userId, userName, u
     // Log activity for librarian
     await logActivity(
         issuedBy.uid,
-        issuedBy.displayName || issuedBy.email,
+        issuedBy.name || issuedBy.displayName || issuedBy.email,
         'book_issued',
         `Issued "${bookTitle || book.title}" to ${userName}`
     );
@@ -201,7 +201,7 @@ export async function returnBook(issueId, returnedBy) {
     // Log activity for librarian
     await logActivity(
         returnedBy.uid,
-        returnedBy.displayName || returnedBy.email,
+        returnedBy.name || returnedBy.displayName || returnedBy.email,
         'book_returned',
         `Returned "${issue.bookTitle}" from ${issue.userName}. Fine: ₹${fineAmount}`
     );
@@ -264,7 +264,7 @@ export async function reportLostBook(issueId, reportedBy) {
     // Log activity for librarian/admin
     await logActivity(
         reportedBy.uid,
-        reportedBy.displayName || reportedBy.email,
+        reportedBy.name || reportedBy.displayName || reportedBy.email,
         'book_lost',
         `"${issue.bookTitle}" reported as lost by ${issue.userName}. Penalty: ₹${lostBookFine}`
     );
@@ -291,10 +291,25 @@ export async function payFine(issueId, paidBy) {
 
     await updateDoc(issueRef, { fineStatus: 'paid' });
 
+    await createNotification(
+        issue.userId,
+        'fine_paid',
+        `Fine of ₹${issue.fineAmount} for "${issue.bookTitle}" has been marked as paid.`
+    );
+
+    if (issue.userEmail) {
+        sendNotificationEmail(
+            issue.userEmail,
+            issue.userName,
+            `✅ Fine Payment Receipt: ₹${issue.fineAmount}`,
+            `Hello ${issue.userName},\n\nWe have received your fine payment of ₹${issue.fineAmount} for "${issue.bookTitle}".\n\nThank you!\n\n— LibraryX`
+        );
+    }
+
     // Log for librarian
     await logActivity(
         paidBy.uid,
-        paidBy.displayName || paidBy.email,
+        paidBy.name || paidBy.displayName || paidBy.email,
         'fine_paid',
         `Collected ₹${issue.fineAmount} fine from ${issue.userName} for "${issue.bookTitle}"`
     );
@@ -332,7 +347,7 @@ export async function getIssues(userRole, userId) {
         finePerDay = settings.finePerDay || 5;
     } catch { }
 
-    return snapshot.docs.map(d => {
+    const issues = snapshot.docs.map(d => {
         const data = d.data();
         // Auto-calculate overdue status
         let status = data.status;

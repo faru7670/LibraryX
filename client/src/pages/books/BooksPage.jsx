@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Search, Filter, Grid3X3, List, BookOpen, ChevronDown, Plus, Loader2, BookMarked, Camera, ImagePlus, X, Pencil, Save, QrCode, Download } from 'lucide-react';
 import { getBooks, addBook, updateBook, addStock } from '../../services/bookService';
 import { reserveBook } from '../../services/reservationService';
@@ -32,7 +32,7 @@ function compressImage(file, maxWidth = 400, quality = 0.7) {
 
 export default function BooksPage() {
     const { user } = useAuth();
-    const [books, setBooks] = useState([]);
+    const [allBooks, setAllBooks] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
@@ -61,18 +61,35 @@ export default function BooksPage() {
 
     useEffect(() => {
         fetchBooks();
-    }, [search, category, availability]);
+    }, []);
 
     async function fetchBooks() {
         setLoading(true);
         try {
-            const data = await getBooks({ search, category, availability });
-            setBooks(data);
+            const data = await getBooks();
+            setAllBooks(data);
         } catch (err) {
             console.error('Failed to load books:', err);
         }
         setLoading(false);
     }
+
+    const books = useMemo(() => {
+        return allBooks.filter(b => {
+            if (search) {
+                const s = search.toLowerCase();
+                const match =
+                    b.title?.toLowerCase().includes(s) ||
+                    b.author?.toLowerCase().includes(s) ||
+                    b.isbn?.toLowerCase().includes(s);
+                if (!match) return false;
+            }
+            if (category && category !== 'All' && b.category !== category) return false;
+            if (availability === 'available' && b.availableCopies <= 0) return false;
+            if (availability === 'unavailable' && b.availableCopies > 0) return false;
+            return true;
+        });
+    }, [allBooks, search, category, availability]);
 
     const handleImageSelect = async (e) => {
         const file = e.target.files?.[0];
@@ -368,7 +385,7 @@ export default function BooksPage() {
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Prefix (Auto-generated if empty)</label>
-                                <input type="text" value={addForm.prefix} onChange={(e) => setAddForm(p => ({ ...p, prefix: e.target.value }))} className="input-glass w-full text-transform-uppercase" placeholder="e.g. JAVA" />
+                                <input type="text" value={addForm.prefix} onChange={(e) => setAddForm(p => ({ ...p, prefix: e.target.value }))} className="input-glass w-full uppercase" placeholder="e.g. JAVA" />
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Author *</label>

@@ -11,9 +11,9 @@ async function getEmailConfig() {
     try {
         const settings = await getAppSettings();
         return {
-            serviceId: settings.emailjsServiceId || DEFAULT_SERVICE_ID,
-            templateId: settings.emailjsTemplateId || DEFAULT_TEMPLATE_ID,
-            publicKey: settings.emailjsPublicKey || DEFAULT_PUBLIC_KEY,
+            serviceId: (settings.emailjsServiceId || DEFAULT_SERVICE_ID).trim(),
+            templateId: (settings.emailjsTemplateId || DEFAULT_TEMPLATE_ID).trim(),
+            publicKey: (settings.emailjsPublicKey || DEFAULT_PUBLIC_KEY).trim(),
         };
     } catch {
         return {
@@ -26,14 +26,22 @@ async function getEmailConfig() {
 
 /**
  * Send notification email. Silently fails — never blocks main workflow.
+ * Returns { success: boolean, error?: string }
  */
 export async function sendNotificationEmail(toEmail, toName, subject, message) {
+    if (!toEmail || !String(toEmail).includes('@')) {
+        return { success: false, error: 'Invalid recipient email' };
+    }
+
     try {
         const config = await getEmailConfig();
+        if (!config.serviceId || !config.templateId || !config.publicKey) {
+            return { success: false, error: 'Missing EmailJS configuration' };
+        }
 
         await emailjs.send(config.serviceId, config.templateId, {
             to_email: toEmail,
-            to_name: toName,
+            to_name: toName || 'Library Member',
             subject: subject,
             message: message,
             from_name: 'LibraryX',
@@ -42,8 +50,10 @@ export async function sendNotificationEmail(toEmail, toName, subject, message) {
             publicKey: config.publicKey,
         });
         console.log(`📧 Email sent to ${toEmail}`);
+        return { success: true };
     } catch (err) {
         console.warn('Email notification failed (non-blocking):', err);
+        return { success: false, error: err?.text || err?.message || 'EmailJS send failed' };
     }
 }
 
@@ -51,13 +61,16 @@ export async function sendNotificationEmail(toEmail, toName, subject, message) {
  * Send test email. THROWS on error for UI feedback.
  */
 export async function sendTestEmail(toEmail, toName) {
+    if (!toEmail) {
+        throw new Error('Recipient email is required');
+    }
     const config = await getEmailConfig();
 
     return await emailjs.send(config.serviceId, config.templateId, {
         to_email: toEmail,
-        to_name: toName,
+        to_name: toName || 'Library Member',
         subject: '✅ LibraryX Test Email',
-        message: `Hello ${toName},\n\nThis is a test email from LibraryX.\n\nIf you received this, your email notifications are working correctly! 🎉\n\n— LibraryX`,
+        message: `Hello ${toName || 'there'},\n\nThis is a test email from LibraryX.\n\nIf you received this, your email notifications are working correctly! 🎉\n\n— LibraryX`,
         from_name: 'LibraryX',
         reply_to: 'noreply@libraryx.app',
     }, {

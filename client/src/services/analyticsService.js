@@ -1,6 +1,7 @@
 // Analytics Service — Compute real analytics from Firestore data
 import { db } from '../firebase';
 import { collection, getDocs, query, where, Timestamp } from 'firebase/firestore';
+import { getAppSettings } from './settingsService';
 
 // Get overview stats for admin dashboard
 export async function getAdminStats() {
@@ -18,8 +19,8 @@ export async function getAdminStats() {
     const totalBooks = books.reduce((sum, b) => sum + (b.totalCopies || 0), 0);
     const activeIssues = issues.filter(i => i.status === 'issued' || i.status === 'overdue');
     const now = new Date();
-    const overdue = issues.filter(i =>
-        i.status !== 'returned' && new Date(i.dueDate) < now
+    const overdue = activeIssues.filter(i =>
+        i.status === 'overdue' || new Date(i.dueDate) < now
     );
     const totalFines = issues.reduce((sum, i) => sum + (i.fineAmount || 0), 0);
     const students = users.filter(u => u.role === 'student');
@@ -73,19 +74,20 @@ export async function getAdminStats() {
 
 // Get student-specific stats
 export async function getStudentStats(userId) {
-    const issuesSnap = await getDocs(
-        query(collection(db, 'issuedBooks'), where('userId', '==', userId))
-    );
+    const [issuesSnap, settings] = await Promise.all([
+        getDocs(query(collection(db, 'issuedBooks'), where('userId', '==', userId))),
+        getAppSettings(),
+    ]);
+    const finePerDay = settings.finePerDay || 5;
     const issues = issuesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const now = new Date();
 
-    const active = issues.filter(i => i.status !== 'returned');
-    const overdue = active.filter(i => new Date(i.dueDate) < now);
-    const returned = issues.filter(i => i.status === 'returned');
+    const active = issues.filter(i => i.status === 'issued' || i.status === 'overdue');
+    const overdue = active.filter(i => i.status === 'overdue' || new Date(i.dueDate) < now);
     const totalFines = issues.reduce((sum, i) => {
-        if (i.status === 'returned') return sum + (i.fineAmount || 0);
+        if (i.status === 'returned' || i.status === 'lost') return sum + (i.fineAmount || 0);
         if (new Date(i.dueDate) < now) {
-            return sum + Math.ceil((now - new Date(i.dueDate)) / (1000 * 60 * 60 * 24)) * 5;
+            return sum + Math.ceil((now - new Date(i.dueDate)) / (1000 * 60 * 60 * 24)) * finePerDay;
         }
         return sum;
     }, 0);
@@ -101,9 +103,9 @@ export async function getStudentStats(userId) {
         activeIssues: active.map(i => {
             let status = i.status;
             let fine = i.fineAmount || 0;
-            if (new Date(i.dueDate) < now && status !== 'returned') {
+            if (new Date(i.dueDate) < now && status !== 'returned' && status !== 'lost') {
                 status = 'overdue';
-                fine = Math.ceil((now - new Date(i.dueDate)) / (1000 * 60 * 60 * 24)) * 5;
+                fine = Math.ceil((now - new Date(i.dueDate)) / (1000 * 60 * 60 * 24)) * finePerDay;
             }
             return { ...i, status, fineAmount: fine };
         }),
@@ -113,17 +115,19 @@ export async function getStudentStats(userId) {
 
 // Get librarian stats
 export async function getLibrarianStats() {
-    const [issuesSnap, reservationsSnap] = await Promise.all([
+    const [issuesSnap, reservationsSnap, settings] = await Promise.all([
         getDocs(collection(db, 'issuedBooks')),
         getDocs(query(collection(db, 'reservations'), where('status', '==', 'waiting'))),
+        getAppSettings(),
     ]);
+    const finePerDay = settings.finePerDay || 5;
 
     const issues = issuesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const now = new Date();
 
-    const active = issues.filter(i => i.status !== 'returned');
+    const active = issues.filter(i => i.status === 'issued' || i.status === 'overdue');
     const returned = issues.filter(i => i.status === 'returned');
-    const overdue = active.filter(i => new Date(i.dueDate) < now);
+    const overdue = active.filter(i => i.status === 'overdue' || new Date(i.dueDate) < now);
     const totalFines = issues.reduce((sum, i) => sum + (i.fineAmount || 0), 0);
 
     // Daily stats for current week
@@ -140,7 +144,7 @@ export async function getLibrarianStats() {
         totalFines,
         overdueList: overdue.map(i => ({
             ...i,
-            fineAmount: Math.ceil((now - new Date(i.dueDate)) / (1000 * 60 * 60 * 24)) * 5,
+            fineAmount: Math.ceil((now - new Date(i.dueDate)) / (1000 * 60 * 60 * 24)) * finePerDay,
         })),
         reservations: reservationsSnap.docs.map(d => ({ id: d.id, ...d.data() })),
         dailyStats,

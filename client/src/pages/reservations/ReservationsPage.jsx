@@ -45,7 +45,7 @@ export default function ReservationsPage() {
             <div>
                 <h1 className="text-2xl md:text-3xl font-bold font-display text-gray-900 dark:text-white">Reservation Queue 📅</h1>
                 <p className="text-gray-500 dark:text-gray-400 mt-1">
-                    {user?.role === 'student' ? 'Your reserved books and queue positions' : 'Manage book reservation queue'}
+                    {user?.role === 'student' || user?.role === 'faculty' ? 'Your reserved books and queue positions' : 'Manage book reservation queue'}
                 </p>
             </div>
 
@@ -70,7 +70,7 @@ export default function ReservationsPage() {
                             <div className="flex-1 min-w-0">
                                 <h3 className="font-semibold text-gray-800 dark:text-white text-sm">{res.bookTitle || 'Book'}</h3>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                                    {user?.role !== 'student' && `${res.userName} · `}
+                                    {user?.role !== 'student' && user?.role !== 'faculty' && `${res.userName} · `}
                                     Reserved on {new Date(res.createdAt || res.reservedAt).toLocaleString('en-US', {
                                         month: 'short', day: 'numeric', year: 'numeric',
                                         hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true
@@ -86,7 +86,7 @@ export default function ReservationsPage() {
                                     <p className="text-[10px] text-gray-400 uppercase tracking-wider">in queue</p>
                                 </div>
                                 <span className="badge badge-warning">waiting</span>
-                                {user?.role === 'student' && (
+                                {(user?.role === 'student' || user?.role === 'faculty' || res.userId === user?.uid) && (
                                     <button onClick={() => handleCancel(res.id)} className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors" title="Cancel reservation">
                                         <X className="w-4 h-4" />
                                     </button>
